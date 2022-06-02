@@ -30,7 +30,7 @@ Build-Depends: debhelper (>= 12),
  librust-tokio-1+sync-dev,
  librust-tokio-stream-0.1+default-dev,
  librust-tokio-stream-0.1+io-util-dev,
- librust-tokio-util-0.6+default-dev
+ librust-tokio-util-0.7+default-dev
 Maintainer: Proxmox Support Team <support@proxmox.com>
 Standards-Version: 4.5.1
 Vcs-Git: git://git.proxmox.com/git/proxmox-websocket-tunnel.git
