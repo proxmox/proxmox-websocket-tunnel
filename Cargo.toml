@@ -25,4 +25,4 @@ tokio-stream = { version = "0.1", features = ["io-util"] }
 tokio-util = "0.7"
 
 proxmox-http = { version = "0.9", features = ["websocket", "client"] }
-proxmox-sys = "0.4"
+proxmox-sys = "0.5"
