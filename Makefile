@@ -26,6 +26,11 @@ build:
 	find build/proxmox-websocket-tunnel/debian -name '*.hint' -delete
 	cp build/proxmox-websocket-tunnel/debian/control debian/control
 
+.PHONY: dsc
+dsc: build
+	(cd build/proxmox-websocket-tunnel && dpkg-buildpackage -S -uc -us)
+	lintian build/*.dsc
+
 .PHONY: deb
 deb: build
 	(cd build/proxmox-websocket-tunnel && dpkg-buildpackage -b -uc -us)
