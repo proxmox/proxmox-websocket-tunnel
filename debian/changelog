@@ -1,3 +1,9 @@
+rust-proxmox-websocket-tunnel (0.2.0-1) bookworm; urgency=medium
+
+  * Rebuild for PVE 8.x / Bookworm
+
+ -- Proxmox Support Team <support@proxmox.com>  Wed, 24 May 2023 15:13:05 +0200
+
 rust-proxmox-websocket-tunnel (0.1.0-1) unstable; urgency=medium
 
   * initial release
