@@ -2,7 +2,7 @@
 name = "proxmox-websocket-tunnel"
 version = "0.2.0"
 authors = ["Fabian Grünbichler <f.gruenbichler@proxmox.com>"]
-edition = "2018"
+edition = "2021"
 license = "AGPL-3"
 description = "Proxmox websocket tunneling helper"
 
