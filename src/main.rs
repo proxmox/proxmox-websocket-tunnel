@@ -6,10 +6,11 @@ use std::sync::Arc;
 use futures::future::FutureExt;
 use futures::select;
 
-use hyper::client::{Client, HttpConnector};
-use hyper::header::{SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION, UPGRADE};
+use http::header::{SEC_WEBSOCKET_KEY, SEC_WEBSOCKET_VERSION, UPGRADE};
+use http::{Request, StatusCode};
 use hyper::upgrade::Upgraded;
-use hyper::{Body, Request, StatusCode};
+use hyper_util::client::legacy::{connect::HttpConnector, Client};
+use hyper_util::rt::{TokioExecutor, TokioIo};
 
 use openssl::ssl::{SslConnector, SslMethod};
 use percent_encoding::{utf8_percent_encode, NON_ALPHANUMERIC};
@@ -24,6 +25,7 @@ use tokio_stream::StreamExt;
 
 use proxmox_http::client::HttpsConnector;
 use proxmox_http::websocket::{OpCode, WebSocket, WebSocketReader, WebSocketWriter};
+use proxmox_http::Body;
 
 #[derive(Serialize, Deserialize, Debug)]
 #[serde(rename_all = "kebab-case")]
@@ -124,7 +126,7 @@ impl CtrlTunnel {
         fingerprint: Option<String>,
     ) -> Result<Upgraded, Error> {
         let ws_key = proxmox_sys::linux::random_data(16)?;
-        let ws_key = base64::encode(&ws_key);
+        let ws_key = proxmox_base64::encode(&ws_key);
         let mut req = Request::builder()
             .uri(url)
             .header(UPGRADE, "websocket")
@@ -134,8 +136,8 @@ impl CtrlTunnel {
 
         let headers = req.headers_mut();
         for (name, value) in extra_headers {
-            let name = hyper::header::HeaderName::from_bytes(name.as_bytes())?;
-            let value = hyper::header::HeaderValue::from_str(&value)?;
+            let name = http::header::HeaderName::from_bytes(name.as_bytes())?;
+            let value = http::header::HeaderValue::from_str(&value)?;
             headers.insert(name, value);
         }
 
@@ -195,7 +197,7 @@ impl CtrlTunnel {
         httpc.set_connect_timeout(Some(std::time::Duration::new(10, 0)));
         let https = HttpsConnector::with_connector(httpc, ssl_connector_builder.build(), 120);
 
-        let client = Client::builder().build::<_, Body>(https);
+        let client = Client::builder(TokioExecutor::new()).build::<_, Body>(https);
         let res = client.request(req).await?;
         if res.status() != StatusCode::SWITCHING_PROTOCOLS {
             bail!("server didn't upgrade: {}", res.status());
@@ -307,7 +309,7 @@ impl CtrlTunnel {
         websocket: Upgraded,
         mut cmd_receiver: mpsc::UnboundedReceiver<(Value, oneshot::Sender<String>)>,
     ) -> Result<(), Error> {
-        let (tunnel_reader, tunnel_writer) = tokio::io::split(websocket);
+        let (tunnel_reader, tunnel_writer) = tokio::io::split(TokioIo::new(websocket));
         let (ws_close_tx, mut ws_close_rx) = mpsc::unbounded_channel();
         let ws_reader = WebSocketReader::new(tunnel_reader, ws_close_tx);
         let mut ws_writer = WebSocketWriter::new(Some([0, 0, 0, 0]), tunnel_writer);
@@ -392,7 +394,7 @@ impl CtrlTunnel {
             mask: Some([0, 0, 0, 0]),
         };
         eprintln!("established new WS for forwarding '{}'", data.unix);
-        ws.serve_connection(upgraded, unix).await?;
+        ws.serve_connection(TokioIo::new(upgraded), unix).await?;
 
         eprintln!("done handling forwarded connection from '{}'", data.unix);
 
@@ -428,7 +430,7 @@ impl CtrlTunnel {
         let mut url = data.url.clone();
         url.push_str("ticket=");
         url.push_str(&ticket);
-        let mut d = Arc::make_mut(&mut data);
+        let d = Arc::make_mut(&mut data);
         d.url = url;
         Ok(data)
     }
