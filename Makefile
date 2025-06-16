@@ -1,7 +1,12 @@
 include /usr/share/dpkg/default.mk
 
 PACKAGE := proxmox-websocket-tunnel
-ARCH := $(DEB_BUILD_ARCH)
+ARCH := $(DEB_HOST_ARCH)
+
+BUILDDIR ?= $(PACKAGE)-$(DEB_VERSION_UPSTREAM)
+
+DEB=$(PACKAGE)_$(DEB_VERSION)_$(DEB_HOST_ARCH).deb
+DSC=rust-$(PACKAGE)_$(DEB_VERSION).dsc
 
 .PHONY: all
 all: check
@@ -12,45 +17,45 @@ check:
 
 .PHONY: dinstall
 dinstall: deb
-	sudo -k dpkg -i build/librust-*.deb
+	dpkg -i $(DEB)
 
-.PHONY: build
-build:
-	rm -rf build
-	rm -f debian/control
-	mkdir build
+$(BUILDDIR):
+	rm -rf $@ $@.tmp
+	mkdir $@.tmp
 	debcargo package \
 	    --config "$(PWD)/debian/debcargo.toml" \
 	    --changelog-ready \
 	    --no-overlay-write-back \
-	    --directory "$(PWD)/build/$(PACKAGE)" \
+	    --directory "$@.tmp" \
 	    "$(PACKAGE)" \
-	    "$$(dpkg-parsechangelog -l "debian/changelog" -SVersion | sed -e 's/-.*//')"
-	echo system >build/rust-toolchain
-	rm -f build/$(PACKAGE)/Cargo.lock
-	find build/$(PACKAGE)/debian -name '*.hint' -delete
-	cp build/$(PACKAGE)/debian/control debian/control
+	    "$(DEB_VERSION_UPSTREAM)"
+	echo system >$@.tmp/rust-toolchain
+	cd $@.tmp; rm -f Cargo.lock debian/watch
+	find $@.tmp/debian -name '*.hint' -delete
+	cp --remove-destination $@.tmp/debian/control debian/control
+	mv $@.tmp $@
 
 .PHONY: dsc
-dsc: build
-	(cd build/$(PACKAGE) && dpkg-buildpackage -S -uc -us)
-	lintian build/*.dsc
+dsc:
+	rm -f $(DSC)
+	$(MAKE) $(DSC)
+	lintian $(DSC)
+
+$(DSC): $(BUILDDIR)
+	cd $(BUILDDIR); dpkg-buildpackage -S -uc -us
 
 .PHONY: deb
-deb: build
-	(cd build/$(PACKAGE) && dpkg-buildpackage -b -uc -us)
-	lintian build/*.deb
+deb: $(DEB)
+$(DEB): $(BUILDDIR)
+	cd $(BUILDDIR); dpkg-buildpackage -b -uc -us
+	lintian $(DEB)
 
 .PHONY: clean
 clean:
-	rm -rf build *.deb *.buildinfo *.changes *.orig.tar.gz
+	rm -rf $(PACKAGE)-[0-9]*/ *.deb *.dsc *.build *.buildinfo *.changes *.tar.?z
 	cargo clean
 
 .PHONY: upload
 upload: UPLOAD_DIST ?= $(DEB_DISTRIBUTION)
-upload: deb
-	cd build; \
-	    dcmd --deb rust-$(PACKAGE)_*.changes \
-	    | grep -v '.changes$$' \
-	    | tar -cf- -T- \
-	    | ssh -X repoman@repo.proxmox.com upload --product pve --dist $(UPLOAD_DIST)
+upload: $(DEB)
+	tar cf - $(DEB) |ssh -X repoman@repo.proxmox.com -- upload --product pve --dist $(UPLOAD_DIST) --arch $(ARCH)
