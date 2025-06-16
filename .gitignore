@@ -1,1 +1,9 @@
+/*.build
+/*.buildinfo
+/*.changes
+/*.deb
+/*.dsc
+/*.tar.*
+/proxmox-websocket-tunnel-[0-9].*/
 /target
+Cargo.lock
